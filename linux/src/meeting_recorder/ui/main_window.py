@@ -81,6 +81,18 @@ def _icon_label_button(icon_name: str, label: str) -> Gtk.Button:
     return btn
 
 
+def folder_launcher(folder: str) -> Gtk.FileLauncher:
+    """FileLauncher for a folder; file:// UriLauncher fails where no app claims file://."""
+    return Gtk.FileLauncher.new(Gio.File.new_for_path(folder))
+
+
+def _log_launch_failure(launcher: Gtk.FileLauncher, result: Gio.AsyncResult, folder: str) -> None:
+    try:
+        launcher.launch_finish(result)
+    except GLib.Error as exc:
+        logger.warning("Could not open folder %s: %s", folder, exc.message)
+
+
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, engine, **kwargs) -> None:
         super().__init__(title=APP_NAME, **kwargs)
@@ -288,7 +300,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _open_job_folder(self, job_id: int) -> None:
         folder = self._engine.job_folder(job_id)
         if folder:
-            Gtk.UriLauncher.new(Path(folder).as_uri()).launch(self, None, None, None)
+            folder_launcher(folder).launch(self, None, _log_launch_failure, folder)
 
     def _forward_job_action(self, action: str, job_id: int) -> None:
         if action == rm.CANCEL:
