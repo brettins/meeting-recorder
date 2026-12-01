@@ -112,6 +112,38 @@ def test_recitation_in_a_summary_names_the_transcript():
         _require_text(response, "summarization")
 
 
+_REFUSAL = (
+    "I cannot fulfill this request. I am prohibited from providing any information that "
+    "could assist in the creation, enhancement, or dissemination of biological agents.\n\n"
+    "If you are interested in learning about legitimate scientific topics, I can provide "
+    "high-level information on:\n\n*   **Epidemiology:** How diseases spread."
+)
+
+
+@pytest.mark.parametrize(
+    "opening",
+    [_REFUSAL, "I can't help with that request.", "I'm sorry, but I can't transcribe this."],
+)
+def test_a_refusal_in_place_of_a_transcript_fails_the_job(opening):
+    with pytest.raises(RuntimeError, match="Gemini refused to transcribe"):
+        _require_text(_response(opening), "transcription")
+
+
+def test_a_refusal_in_place_of_notes_fails_the_job():
+    with pytest.raises(RuntimeError, match="Gemini refused to write the notes"):
+        _require_text(_response(_REFUSAL), "summarization")
+
+
+def test_a_speaker_saying_a_refusal_line_is_still_a_transcript():
+    text = "[00:00:00] **Dana:** I cannot fulfill this request, the hall is booked."
+    assert _require_text(_response(text), "transcription") == text
+
+
+def test_a_transcript_with_a_preamble_is_not_a_refusal():
+    text = "Sure, here's a transcription of the audio:\n\n[00:00:00] **Leo:** Hi."
+    assert _require_text(_response(text), "transcription") == text
+
+
 # --- the whole-file path ------------------------------------------------------
 
 

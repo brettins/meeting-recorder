@@ -7,6 +7,7 @@ transcription and summarization prompts with appropriate model configurations.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -48,6 +49,28 @@ _MAX_OUTPUT_TOKENS = 65_536
 _FILE_CALL_TIMEOUT_MS = 60_000
 
 _BLOCKED = {"transcription": ("transcription", "audio"), "summarization": ("summary", "transcript")}
+
+_REFUSAL_OPENING = re.compile(
+    r"^(?:I['’]m sorry,?\s*(?:but\s+)?)?I\s*(?:cannot|can['’]?t|can not|am unable to|"
+    r"['’]m unable to|won['’]t|must decline)\b",
+    re.IGNORECASE,
+)
+_TIMESTAMP = re.compile(r"\[\d{1,2}:\d{2}(?::\d{2})?\]")
+_REFUSED = {
+    "transcription": "Gemini refused to transcribe this recording: its safety filter "
+    "mistook the meeting for a forbidden topic. Retry it, or transcribe it with Whisper.",
+    "summarization": "Gemini refused to write the notes: its safety filter mistook the "
+    "transcript for a forbidden topic. The transcript is kept; retry to make the notes.",
+}
+
+
+def _refusal_error(text: str, context: str) -> RuntimeError | None:
+    """The error for a reply that is Gemini declining instead of answering, else None."""
+    if not _REFUSAL_OPENING.match(text):
+        return None
+    if context == "transcription" and _TIMESTAMP.search(text):
+        return None
+    return RuntimeError(_REFUSED.get(context, f"Gemini refused the {context}."))
 
 
 def _require_text(response: Any, context: str) -> str:
@@ -96,7 +119,11 @@ def _require_text(response: Any, context: str) -> str:
     if not text:
         feedback = getattr(response, "prompt_feedback", None)
         raise RuntimeError(f"Gemini returned no text for {context}. prompt_feedback={feedback}")
-    return str(text).strip()
+    text = str(text).strip()
+    refused = _refusal_error(text, context)
+    if refused:
+        raise refused
+    return text
 
 
 def _wrap_timeout(exc: Exception, context: str, timeout_ms: int) -> Exception:
