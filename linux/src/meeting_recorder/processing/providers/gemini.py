@@ -51,37 +51,49 @@ _FILE_CALL_TIMEOUT_MS = 60_000
 _BLOCKED = {"transcription": ("transcription", "audio"), "summarization": ("summary", "transcript")}
 
 _REFUSAL_MAX_CHARS = 3000
-_REFUSAL_OPENING = re.compile(
-    r"(?:(?:I['’]m|I am) sorry|I apologi[sz]e|sorry|unfortunately|as an AI(?: language model)?)?"
-    r"[,.]?\s*(?:but\s+)?"
-    r"(?:I\s+(?:cannot|can\s+not|could\s+not|will\s+not|must\s+decline|"
-    r"am\s+(?:unable|not\s+able|prohibited|programmed))"
-    r"|I\s+(?:can|couldn|won)['’]t"
-    r"|I['’]m\s+(?:unable|not\s+able|prohibited|programmed))\b",
+_REFUSAL_LEAD_CHARS = 300
+_DECLINE_PATTERN = (
+    r"\bI(?:\s+(?:cannot|can\s+not|could\s+not|will\s+not|must\s+decline|"
+    r"do\s+not\s+have\s+the\s+ability|am\s+(?:unable|not\s+able|prohibited|programmed))"
+    r"|\s+(?:can|couldn|won)['’]t"
+    r"|['’]m\s+(?:unable|not\s+able|prohibited|programmed|afraid))\b"
+)
+_DECLINE = re.compile(_DECLINE_PATTERN, re.IGNORECASE)
+_DECLINED_TASK = re.compile(
+    _DECLINE_PATTERN + r"(?:,?[^\S\n]+[\w'’,]+){0,4}?,?[^\S\n]+"
+    r"(?:(?:fulfill?|process|comply with) (?:this|that|your|the) request"
+    r"|(?:help|assist)(?: you)? with (?:this|that)"
+    r"|(?:transcribe|summari[sz]e) (?:this|that|it|the (?:audio|recording|transcript|meeting))"
+    r"|(?:provide|generate|create|produce|write) (?:a |the )?"
+    r"(?:transcript(?:ion)?|summary|notes))\b",
     re.IGNORECASE,
 )
-_REFUSAL_WORDING = re.compile(
-    r"\b(?:this request|fulfill|prohibited|harmless|guidelines|polic(?:y|ies)|"
-    r"assist (?:with|you)|help (?:you )?with (?:that|this)|AI (?:assistant|model)|language model|"
-    r"(?:transcribe|summari[sz]e|process|provide|create|generate) (?:this|that|the))\b",
-    re.IGNORECASE,
-)
+_AI_SELF = re.compile(r"\b(?:as an AI|language model|AI (?:assistant|model))\b", re.IGNORECASE)
+_SENTENCE_BREAK = re.compile(r"[.!?;][\"'”’)]*\s+|\n")
 _TIMESTAMP_LINE = re.compile(r"^\s*\[\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\]", re.MULTILINE)
+_LEADING_NOISE = "﻿​ \t\r\n*>#_-•"
 _REFUSED = {
     "transcription": "Gemini refused to transcribe this recording. It mistook the meeting for "
     "a prohibited request. Click Retry, or set Transcription service to Whisper (local) in "
     "Settings → Models.",
     "summarization": "Gemini refused to write the notes. It mistook the transcript for a "
-    "prohibited request. The transcript is saved. Click Retry to try again.",
+    "prohibited request. The transcript is saved. Click Retry to run it again.",
 }
+
+
+def _is_refusal(text: str) -> bool:
+    """A short reply whose opening declines a task, or declines while calling itself an AI."""
+    if len(text) > _REFUSAL_MAX_CHARS or _TIMESTAMP_LINE.search(text):
+        return False
+    lead = text.lstrip(_LEADING_NOISE)[:_REFUSAL_LEAD_CHARS]
+    if _DECLINED_TASK.search(lead):
+        return True
+    return any(_DECLINE.search(s) and _AI_SELF.search(s) for s in _SENTENCE_BREAK.split(lead))
 
 
 def _refusal_error(text: str, context: str) -> RuntimeError | None:
     """RuntimeError if the reply is a refusal, else None."""
-    lead = text.lstrip("﻿ \t\r\n*>#_")
-    if len(text) > _REFUSAL_MAX_CHARS or not _REFUSAL_OPENING.match(lead):
-        return None
-    if not _REFUSAL_WORDING.search(lead) or _TIMESTAMP_LINE.search(text):
+    if not _is_refusal(text):
         return None
     logger.warning("Gemini refused the %s: %r", context, text[:500])
     return RuntimeError(_REFUSED.get(context, f"Gemini refused the {context}."))

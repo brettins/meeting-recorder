@@ -333,16 +333,34 @@ class TestResolvedErrors:
         mgr.mark_error(job, "Gemini returned no text")
         return mgr, job, folder
 
-    def test_a_failed_job_goes_once_its_meeting_has_a_transcript(self, tmp_path):
+    def test_a_failed_job_goes_once_its_meeting_has_a_transcript_and_notes(self, tmp_path):
         mgr, job, folder = self._failed(tmp_path)
         (folder / "transcript.md").write_text("[00:00:01] **A:** hi")
+        (folder / "notes.md").write_text("notes")
 
         assert mgr.drop_resolved_errors() == [job]
         assert mgr.jobs == []
 
+    def test_a_failed_summary_stays_when_only_the_transcript_was_saved(self, tmp_path):
+        mgr, job, folder = self._failed(tmp_path)
+        (folder / "transcript.md").write_text("[00:00:01] **A:** hi")
+
+        assert mgr.drop_resolved_errors() == []
+        assert mgr.jobs == [job]
+
+    def test_notes_left_from_an_earlier_run_do_not_clear_a_failed_summary(self, tmp_path):
+        mgr, job, folder = self._failed(tmp_path)
+        notes = folder / "notes.md"
+        notes.write_text("an earlier run")
+        os.utime(notes, (1_000, 1_000))
+        (folder / "transcript.md").write_text("[00:00:01] **A:** hi")
+
+        assert mgr.drop_resolved_errors() == []
+
     def test_the_drop_is_saved_to_disk(self, tmp_path):
         mgr, _, folder = self._failed(tmp_path)
         (folder / "transcript.md").write_text("text")
+        (folder / "notes.md").write_text("notes")
         mgr.drop_resolved_errors()
 
         assert _mgr(tmp_path / "state").load_persisted() == []
@@ -387,6 +405,7 @@ class TestResolvedErrors:
         second = _mgr(tmp_path / "state")
         second.load_persisted()
         (folder / "transcript.md").write_text("text")
+        (folder / "notes.md").write_text("notes")
 
         assert len(second.drop_resolved_errors()) == 1
 
@@ -413,6 +432,9 @@ class TestResolvedErrors:
         transcript = folder / "transcript.md"
         transcript.write_text("text")
         os.utime(transcript, (5_000 + transcript_age, 5_000 + transcript_age))
+        notes = folder / "notes.md"
+        notes.write_text("notes")
+        os.utime(notes, (5_000 + transcript_age, 5_000 + transcript_age))
         state = tmp_path / "state"
         state.mkdir()
         entry = {

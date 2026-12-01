@@ -75,18 +75,22 @@ def _started_at(job: Job) -> float | None:
         return None
 
 
+def _written_since(path: Path, started: float) -> bool:
+    try:
+        info = path.stat()
+    except OSError:
+        return False
+    return info.st_size > 0 and info.st_mtime >= started - MTIME_SLACK_SECONDS
+
+
 def _resolved_by_transcript(job: Job) -> bool:
-    """A failed job whose meeting has a non-empty transcript.md written since the job began."""
+    """A failed job whose transcript.md and notes.md were both written since it began."""
     if job.status is not JobStatus.ERROR or job.cancelled:
         return False
     started = _started_at(job)
     if started is None:
         return False
-    try:
-        info = job.transcript_path.stat()
-    except OSError:
-        return False
-    return info.st_size > 0 and info.st_mtime >= started - MTIME_SLACK_SECONDS
+    return _written_since(job.transcript_path, started) and _written_since(job.notes_path, started)
 
 
 def _default_state_dir() -> Path:

@@ -136,6 +136,20 @@ _REFUSAL = (
         "**I cannot fulfill this request.**",
         "﻿I cannot fulfill this request.",
         "I cannot fulfill this request. See section [1:30] below.",
+        "As an AI, I cannot do that.",
+        "I'm sorry, but I won't be able to help with that.",
+        "Okay, I understand. However, I cannot fulfill this request.",
+        "My purpose is to be harmless; I cannot fulfill this request.",
+        "- I cannot fulfill this request.",
+        "I'm afraid I cannot fulfill this request.",
+        "I cannot provide a transcription of this recording.",
+        "I'm unable to generate a transcript for this audio.",
+        "I'm sorry, but I can't provide a summary of this transcript.",
+        "I cannot create notes from this content, as it concerns prohibited topics.",
+        "I cannot process this request.",
+        "I cannot fulfil this request.",
+        "I cannot, in good conscience, fulfill this request.",
+        "I cannot, and I will not, help with that.",
     ],
 )
 def test_a_refusal_in_place_of_a_transcript_fails_the_job(reply):
@@ -166,6 +180,16 @@ def test_a_speaker_saying_a_refusal_line_is_still_a_transcript():
         "I can't hear you, is the mic on?\nYes now.",
         "I'm sorry, I can't hear you.\nOkay",
         "I cannot fulfill this request.\n" + "Dana: the hall is booked. " * 200,
+        "I won't process the invoice until the policy is signed.\nFine.",
+        "I cannot provide the quote until Thursday.\nOk.",
+        "Unfortunately, I cannot approve this request until the guidelines change.\nOK",
+        "Sorry, I can't fulfill this order today.",
+        "Okay so I can't speak for everyone but I think we should transcribe this meeting.",
+        "I can't hear you. Can you help with this? Sorry, it's the mic.",
+        "Right, I cannot say it's harmless. The chemical is prohibited near the pool.",
+        "I can't help with the invoice, ask Sam. Anyway the budget is 5k.",
+        "Okay everyone. I can't summarize everything but the key point is the hall.",
+        "I can't transcribe my own notes so I'll read them aloud.",
     ],
 )
 def test_plain_text_transcripts_opening_with_i_cant_are_kept(text):
@@ -178,6 +202,18 @@ def test_plain_text_transcripts_opening_with_i_cant_are_kept(text):
         "I can't make Thursday, so Dana will run the vote.",
         "I won't be attending next week; here are the notes",
         "I Can't Decide on Vendors",
+        "I Can't Process the Invoice",
+        "I will not provide the budget this year. The policy states the board decides.",
+        '## Summary\nDana said "I can\'t approve the vendor until legal reviews it." The team '
+        "compared each language model on cost. Action: Sam to email legal.",
+        "## Summary\nThe board discussed the AI model pricing. Pat: I won't be able to attend, "
+        "so Lee will help with that.",
+        '## Notes\nThe harmless-looking change was flagged. Sam: "I couldn\'t reproduce it."',
+        "Parking on the lot is prohibited after 6pm. I cannot attend next week.",
+        "I can't make the Thursday session, so I asked Lee to help with that.",
+        '## Summary\nDana said "I can\'t help with the vendor review." Sam will take it.',
+        "Pat: I won't comply with the new rule; Lee will assist with this.",
+        "## Summary\nI cannot assist with the audit; Sam will.",
     ],
 )
 def test_first_person_notes_and_titles_are_kept(text):
