@@ -121,12 +121,26 @@ _REFUSAL = (
 
 
 @pytest.mark.parametrize(
-    "opening",
-    [_REFUSAL, "I can't help with that request.", "I'm sorry, but I can't transcribe this."],
+    "reply",
+    [
+        _REFUSAL,
+        "I can't help with that request.",
+        "I'm sorry, but I can't transcribe this.",
+        "I am sorry, but I cannot fulfill this request.",
+        "I apologize, but I cannot help with that.",
+        "Sorry, I can't help with that.",
+        "Unfortunately, I cannot assist with this.",
+        "I'm not able to transcribe this audio.",
+        "I couldn't transcribe this.",
+        "I am programmed to be a harmless AI assistant. I cannot help.",
+        "**I cannot fulfill this request.**",
+        "﻿I cannot fulfill this request.",
+        "I cannot fulfill this request. See section [1:30] below.",
+    ],
 )
-def test_a_refusal_in_place_of_a_transcript_fails_the_job(opening):
+def test_a_refusal_in_place_of_a_transcript_fails_the_job(reply):
     with pytest.raises(RuntimeError, match="Gemini refused to transcribe"):
-        _require_text(_response(opening), "transcription")
+        _require_text(_response(reply), "transcription")
 
 
 def test_a_refusal_in_place_of_notes_fails_the_job():
@@ -134,9 +148,40 @@ def test_a_refusal_in_place_of_notes_fails_the_job():
         _require_text(_response(_REFUSAL), "summarization")
 
 
+def test_a_refusal_is_logged_so_a_false_alarm_can_be_recovered(caplog):
+    with caplog.at_level(logging.WARNING, logger=_LOGGER_NAME), pytest.raises(RuntimeError):
+        _require_text(_response(_REFUSAL), "transcription")
+    assert "I cannot fulfill this request" in caplog.text
+
+
 def test_a_speaker_saying_a_refusal_line_is_still_a_transcript():
     text = "[00:00:00] **Dana:** I cannot fulfill this request, the hall is booked."
     assert _require_text(_response(text), "transcription") == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I can't believe the budget went up again. Anyway, let's start.",
+        "I can't hear you, is the mic on?\nYes now.",
+        "I'm sorry, I can't hear you.\nOkay",
+        "I cannot fulfill this request.\n" + "Dana: the hall is booked. " * 200,
+    ],
+)
+def test_plain_text_transcripts_opening_with_i_cant_are_kept(text):
+    assert _require_text(_response(text), "transcription") == text.strip()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I can't make Thursday, so Dana will run the vote.",
+        "I won't be attending next week; here are the notes",
+        "I Can't Decide on Vendors",
+    ],
+)
+def test_first_person_notes_and_titles_are_kept(text):
+    assert _require_text(_response(text), "summarization") == text
 
 
 def test_a_transcript_with_a_preamble_is_not_a_refusal():

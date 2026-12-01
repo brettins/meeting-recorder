@@ -117,6 +117,8 @@ class Pipeline:
 
         self._check_cancelled(cancel_token)
 
+        self._write_transcript(transcript)
+
         # Summarization
         ss_provider = create_summarization_provider(self._config)
         notes = ss_provider.summarize(transcript, on_status=self._on_status)
@@ -126,7 +128,7 @@ class Pipeline:
 
         self._check_cancelled(cancel_token)
 
-        self._write_results(transcript, notes)
+        self._write_notes(notes)
 
         if self._config.get("auto_title", True):
             self._auto_title(notes)
@@ -198,14 +200,16 @@ class Pipeline:
         except Exception as exc:
             logger.warning("Auto-title failed: %s", exc)
 
-    def _write_results(self, transcript: str, notes: str) -> None:
-        if self._on_status:
-            self._on_status("Saving results…")
-
+    def _write_transcript(self, transcript: str) -> None:
+        """Save the transcript before summarizing, so a failed summary does not lose it."""
         if self._transcript_path:
             self._transcript_path.parent.mkdir(parents=True, exist_ok=True)
             self._transcript_path.write_text(transcript, encoding="utf-8")
             logger.info("Transcript saved: %s", self._transcript_path)
+
+    def _write_notes(self, notes: str) -> None:
+        if self._on_status:
+            self._on_status("Saving results…")
 
         if self._notes_path:
             self._notes_path.parent.mkdir(parents=True, exist_ok=True)

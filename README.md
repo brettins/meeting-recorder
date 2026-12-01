@@ -389,7 +389,7 @@ error.log  — WARNING and above
 - **Summarize** into structured Markdown notes with Google Gemini
 - **Auto-title** — generates a meeting title from the notes when none is provided
 - **Generate from the library** — generate the transcript & notes, or regenerate notes, for any meeting from its detail screen
-- **Recover failed recordings** — if processing fails, the raw audio is kept in your library so you can generate the transcript & notes later
+- **Recover failed recordings** — if processing fails, the raw audio is kept in your library so you can generate the transcript & notes later. If Gemini refuses a meeting it mistook for a prohibited request, the job fails with that error rather than saving the refusal as the transcript, and a transcript that finished before a failed summary stays on disk
 - **Use Existing Recording** — import an external audio file and transcribe/summarize it
 - **Silenced-mic warning** — if the system mutes the mic mid-recording (e.g. an answered call), the audio is kept and you're warned instead of getting a silent transcript
 - **Live input level meter** — a bar with a dB readout on the recording screen

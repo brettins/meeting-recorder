@@ -50,26 +50,40 @@ _FILE_CALL_TIMEOUT_MS = 60_000
 
 _BLOCKED = {"transcription": ("transcription", "audio"), "summarization": ("summary", "transcript")}
 
+_REFUSAL_MAX_CHARS = 3000
 _REFUSAL_OPENING = re.compile(
-    r"^(?:I['’]m sorry,?\s*(?:but\s+)?)?I\s*(?:cannot|can['’]?t|can not|am unable to|"
-    r"['’]m unable to|won['’]t|must decline)\b",
+    r"(?:(?:I['’]m|I am) sorry|I apologi[sz]e|sorry|unfortunately|as an AI(?: language model)?)?"
+    r"[,.]?\s*(?:but\s+)?"
+    r"(?:I\s+(?:cannot|can\s+not|could\s+not|will\s+not|must\s+decline|"
+    r"am\s+(?:unable|not\s+able|prohibited|programmed))"
+    r"|I\s+(?:can|couldn|won)['’]t"
+    r"|I['’]m\s+(?:unable|not\s+able|prohibited|programmed))\b",
     re.IGNORECASE,
 )
-_TIMESTAMP = re.compile(r"\[\d{1,2}:\d{2}(?::\d{2})?\]")
+_REFUSAL_WORDING = re.compile(
+    r"\b(?:this request|fulfill|prohibited|harmless|guidelines|polic(?:y|ies)|"
+    r"assist (?:with|you)|help (?:you )?with (?:that|this)|AI (?:assistant|model)|language model|"
+    r"(?:transcribe|summari[sz]e|process|provide|create|generate) (?:this|that|the))\b",
+    re.IGNORECASE,
+)
+_TIMESTAMP_LINE = re.compile(r"^\s*\[\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\]", re.MULTILINE)
 _REFUSED = {
-    "transcription": "Gemini refused to transcribe this recording: its safety filter "
-    "mistook the meeting for a forbidden topic. Retry it, or transcribe it with Whisper.",
-    "summarization": "Gemini refused to write the notes: its safety filter mistook the "
-    "transcript for a forbidden topic. The transcript is kept; retry to make the notes.",
+    "transcription": "Gemini refused to transcribe this recording. It mistook the meeting for "
+    "a prohibited request. Click Retry, or set Transcription service to Whisper (local) in "
+    "Settings → Models.",
+    "summarization": "Gemini refused to write the notes. It mistook the transcript for a "
+    "prohibited request. The transcript is saved. Click Retry to try again.",
 }
 
 
 def _refusal_error(text: str, context: str) -> RuntimeError | None:
-    """The error for a reply that is Gemini declining instead of answering, else None."""
-    if not _REFUSAL_OPENING.match(text):
+    """RuntimeError if the reply is a refusal, else None."""
+    lead = text.lstrip("﻿ \t\r\n*>#_")
+    if len(text) > _REFUSAL_MAX_CHARS or not _REFUSAL_OPENING.match(lead):
         return None
-    if context == "transcription" and _TIMESTAMP.search(text):
+    if not _REFUSAL_WORDING.search(lead) or _TIMESTAMP_LINE.search(text):
         return None
+    logger.warning("Gemini refused the %s: %r", context, text[:500])
     return RuntimeError(_REFUSED.get(context, f"Gemini refused the {context}."))
 
 

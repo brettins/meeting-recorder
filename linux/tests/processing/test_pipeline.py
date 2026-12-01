@@ -38,3 +38,38 @@ class TestPipelineGuards:
         with pytest.raises(Exception) as excinfo:
             _pipeline(tmp_path / "recording.mp3").run(cancel_token=token)
         assert not isinstance(excinfo.value, PipelineCancelled)
+
+
+class TestPartialResults:
+    def test_a_failed_summary_leaves_the_transcript_on_disk(self, tmp_path, monkeypatch):
+        from meeting_recorder.processing import summarization, transcription, upload_audio
+
+        class Transcriber:
+            def transcribe(self, audio_path, on_status=None):
+                return "[00:00:00] **Dana:** The hall is booked."
+
+        class RefusingSummarizer:
+            def summarize(self, transcript, on_status=None):
+                raise RuntimeError("Gemini refused to write the notes.")
+
+        monkeypatch.setattr(
+            upload_audio,
+            "prepare_for_upload",
+            lambda path, config, on_status=None: upload_audio.PreparedAudio(path=path),
+        )
+        monkeypatch.setattr(transcription, "create_transcription_provider", lambda c: Transcriber())
+        monkeypatch.setattr(
+            summarization, "create_summarization_provider", lambda c: RefusingSummarizer()
+        )
+        pipeline = Pipeline(
+            config={"transcription_service": "gemini", "summarization_service": "gemini"},
+            audio_path=tmp_path / "recording.mp3",
+            transcript_path=tmp_path / "transcript.md",
+            notes_path=tmp_path / "notes.md",
+        )
+        with pytest.raises(RuntimeError, match="refused"):
+            pipeline.run()
+        assert (
+            tmp_path / "transcript.md"
+        ).read_text() == "[00:00:00] **Dana:** The hall is booked."
+        assert not (tmp_path / "notes.md").exists()
